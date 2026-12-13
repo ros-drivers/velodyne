@@ -1,15 +1,14 @@
 add_library(velodyne_rawdata SHARED
   rawdata.cpp
   calibration.cpp)
-ament_target_dependencies(velodyne_rawdata
-  angles
-  geometry_msgs
-  rclcpp
-  sensor_msgs
-  tf2
-  tf2_ros
-  velodyne_msgs
-)
+target_link_libraries(velodyne_rawdata
+  angles::angles
+  ${geometry_msgs_TARGETS}
+  rclcpp::rclcpp
+  ${sensor_msgs_TARGETS}
+  tf2::tf2
+  tf2_ros::tf2_ros
+  ${velodyne_msgs_TARGETS})
 target_link_libraries(velodyne_rawdata
   ${PCL_LIBRARIES}
 )
@@ -21,12 +20,11 @@ add_library(velodyne_cloud_types SHARED
   pointcloudXYZIRT.cpp
   organized_cloudXYZIRT.cpp
 )
-ament_target_dependencies(velodyne_cloud_types
-  rclcpp
-  sensor_msgs
-  tf2_ros
-  velodyne_msgs
-)
+target_link_libraries(velodyne_cloud_types
+  rclcpp::rclcpp
+  ${sensor_msgs_TARGETS}
+  tf2_ros::tf2_ros
+  ${velodyne_msgs_TARGETS})
 target_link_libraries(velodyne_cloud_types
   ${PCL_LIBRARIES}
 )
