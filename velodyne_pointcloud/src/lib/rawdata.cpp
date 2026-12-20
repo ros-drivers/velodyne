@@ -35,7 +35,6 @@
 #include <cmath>
 #include <memory>
 #include <string>
-#include <cassert>
 
 #include <velodyne_msgs/msg/velodyne_packet.hpp>
 
@@ -464,8 +463,13 @@ void RawData::unpack_vls128(
 {
   const raw_packet * raw = reinterpret_cast<const raw_packet *>(&pkt.data[0]);
 
-  bool dual_return = (pkt.data[1204] == 57);
-  for (int block = 0; block < BLOCKS_PER_PACKET - (4 * dual_return); block++) {
+  constexpr int blocks_per_sequence = 4;
+  const bool dual_return = (pkt.data[1204] == 57);
+  const int num_blocks = dual_return ? 8 : BLOCKS_PER_PACKET;
+  // Dual returns share one azimuth and have no next sequence in this packet.
+  uint16_t azimuth = raw->blocks[0].rotation;
+  float azimuth_diff = 0.0f;
+  for (int block = 0; block < num_blocks; block++) {
     // cache block for use
     const raw_block & current_block = raw->blocks[block];
 
@@ -497,42 +501,15 @@ void RawData::unpack_vls128(
         return;  // bad packet: skip the rest
     }
 
-    uint16_t azimuth{};        // Uniform initializion. equivalent to azimuth = 0;
-    uint16_t azimuth_next{};
-    float azimuth_diff{};
-    // Calculate difference between current and next block's azimuth angle.
-    if (!dual_return) {
-      switch (block) {
-        // 1 firing sequence span across 4 data block, causing them to have the same azimuth
-        case 0:
-        case 1:
-        case 2:
-        case 3:
-          azimuth = raw->blocks[0].rotation;
-          azimuth_next = raw->blocks[4].rotation;
-          break;
-        case 4:
-        case 5:
-        case 6:
-        case 7:
-        // We assume that the difference between 3rd firing sequence and the next packet firing
-        // sequence is the same as difference between 2nd and 3rd firing sequence.
-        case 8:
-        case 9:
-        case 10:
-        case 11:
-          azimuth = raw->blocks[4].rotation;
-          azimuth_next = raw->blocks[8].rotation;
-          break;
-        default:
-          assert(false && "block should be between 0 and BLOCK_PER_PACKET(12)");
-          break;
+    if (!dual_return && block % blocks_per_sequence == 0) {
+      // Each single-return sequence has its own base azimuth. For the last
+      // sequence, reuse only the angular step from the preceding sequence.
+      azimuth = current_block.rotation;
+      const int next = block + blocks_per_sequence;
+      if (next < BLOCKS_PER_PACKET) {
+        const int delta = raw->blocks[next].rotation - azimuth;
+        azimuth_diff = static_cast<float>((ROTATION_MAX_UNITS + delta) % ROTATION_MAX_UNITS);
       }
-      azimuth_diff = static_cast<float>((36000 + azimuth_next - azimuth) % 36000);
-    } else {
-      // We can't calculate for dual return, since it have 1 azimuth per data packet and
-      // we don't have access to the next packet.
-      azimuth = raw->blocks[0].rotation;
     }
 
     for (int j = 0, k = 0; j < SCANS_PER_BLOCK; j++, k += RAW_SCAN_SIZE) {
@@ -544,7 +521,7 @@ void RawData::unpack_vls128(
       float time_diff_start_to_this_packet = (rclcpp::Time(pkt.stamp) - scan_start_time).seconds();
       float time {};
       if (timing_offsets_.size()) {
-        time = timing_offsets_[block / 4][firing_order + laser_number / 64] +
+        time = timing_offsets_[block / blocks_per_sequence][firing_order + laser_number / 64] +
           time_diff_start_to_this_packet;
       }
 

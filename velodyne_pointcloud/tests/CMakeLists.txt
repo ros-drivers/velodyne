@@ -23,3 +23,10 @@ target_link_libraries(test_calibration
   rclcpp::rclcpp
   velodyne_rawdata
 )
+
+ament_add_gtest(test_rawdata test_rawdata.cpp)
+target_link_libraries(test_rawdata
+  ament_index_cpp::ament_index_cpp
+  velodyne_cloud_types
+  velodyne_rawdata
+)
